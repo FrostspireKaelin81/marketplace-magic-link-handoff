@@ -1,6 +1,6 @@
 # Magic-link order handoff for a small marketplace
 
-The code is the argument. A buyer solves CAPTCHA, receives a short-lived sign-in link, and consumes it once to reach a specific seller asset and order. Infrai handles the CAPTCHA check through one API key and a plain REST call, so this service needs no provider SDK.
+The code is the point here. A buyer clears CAPTCHA, gets a short-lived sign-in link, and can spend it once to land on a specific seller asset and order. Infrai does the CAPTCHA verification behind one API key and a plain REST call, so this service does not need a provider SDK bolted onto it.
 
 ## Run the decision first
 
@@ -10,7 +10,7 @@ npm test
 npm run demo
 ```
 
-The focused test submits `order_91` and `asset_catalog_3`, retries the same request ID, then consumes the returned link twice. Expect one CAPTCHA check, one `ready_for_buyer` handoff, and rejection of the second consumption. `npm run demo` prints the successful handoff object without making a remote request.
+The targeted test submits `order_91` and `asset_catalog_3`, retries with the same request ID, then tries to consume the returned link twice. What you should see is one CAPTCHA check, one `ready_for_buyer` handoff, and the second consume rejected. `npm run demo` prints the successful handoff object and does not make a remote request.
 
 ## Put the HTTP service on a port
 
@@ -20,7 +20,7 @@ set -a; source .env; set +a
 npm run dev
 ```
 
-Send a CAPTCHA token supplied by your browser widget:
+Send a CAPTCHA token from your browser widget:
 
 ```bash
 curl -X POST http://localhost:3000/signin/request \
@@ -36,7 +36,7 @@ curl -X POST http://localhost:3000/signin/request \
   }'
 ```
 
-The response contains `magicLink` and `expiresAt`. In this compact example the link is returned to the caller; a marketplace should pass that URL to its mail sender. Opening the link performs `GET /signin/consume?token=...` and returns this shape:
+The response includes `magicLink` and `expiresAt`. In this minimal example the link comes back directly to the caller; in an actual marketplace, hand that URL off to your mail sender. Opening the link executes `GET /signin/consume?token=...` and returns this shape:
 
 ```json
 {
@@ -50,15 +50,15 @@ The response contains `magicLink` and `expiresAt`. In this compact example the l
 
 ## The decision I would keep
 
-The request ID belongs to the marketplace, not the email address. Retrying a submission returns the same link and does not repeat the CAPTCHA decision. The raw link token is never stored; only its SHA-256 digest is retained, and consumption changes its state before the handoff leaves the service.
+The request ID belongs to the marketplace, not to the email address. If a submission is retried, it returns the same link and does not run the CAPTCHA decision again. The raw link token is never persisted; only its SHA-256 digest is kept, and consumption flips state before the handoff leaves the service.
 
-The one real gotcha is process memory. This repository chooses an in-memory store to keep the sign-in rule readable. For a deployed service, put pending links and request IDs in a shared transactional store while preserving the same consume-once boundary.
+The real 3am concern is process memory. This repo uses an in-memory store because it keeps the sign-in rule easy to read. For anything deployed, move pending links and request IDs into a shared transactional store and keep the same consume-once boundary intact.
 
 ## Request boundary
 
-`POST /signin/request` is validated with Zod and rejects extra fields. The Infrai client explicitly sends `POST /v1/captcha/verify`, decodes the `{ok, data, error, metadata}` envelope before interpreting the status, and respects `Retry-After` on rate limiting. Ordinary API rejections remain client responses instead of becoming generic server errors.
+`POST /signin/request` is validated with Zod and rejects extra fields. The Infrai client explicitly sends `POST /v1/captcha/verify`, unwraps the `{ok, data, error, metadata}` envelope before reading status, and honors `Retry-After` when rate limited. Normal API rejections stay client responses instead of getting blurred into generic server errors.
 
-Run `npm run typecheck` for the complete TypeScript boundary check.
+Run `npm run typecheck` for the full TypeScript boundary check.
 
 ## License
 
@@ -66,11 +66,16 @@ MIT
 
 ## Before you deploy: Marketplace Magic Link Handoff
 
-The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Marketplace Magic Link Handoff.
+The snippet above stays copy-paste simple. Before you ship it, there are a few **required** steps. The notes below apply to Marketplace Magic Link Handoff.
 
 **Account & key**
 
-**Marketplace Magic Link Handoff:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
+**Marketplace Magic Link Handoff:** Get a key at the [Infrai console](https://infrai.cc). You get one key and one bill across AI, email, storage, and the rest, all over plain REST. Billing and account docs: https://docs.infrai.cc.
 
 **Marketplace Magic Link Handoff: CAPTCHA**
-- **Marketplace Magic Link Handoff:** Verify tokens **server-side** only (`POST /v1/captcha/verify`); configure your widget/site key and a sensible score threshold.
+- **Marketplace Magic Link Handoff:** Verify tokens **server-side** only (`POST /v1/captcha/verify`); set your widget/site key and choose a sensible score threshold.
+
+## Questions people ask
+
+**Is there an SDK I should install first?**  
+No. `src/infrai_captcha.ts` reaches `captcha.verify` over plain HTTP, which is why the whole setup is `npx tsx` plus one environment variable. For a marketplace sign-in example, that is the entire dependency story.
